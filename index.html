@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Free fullscreen color picker for ring light setup, screen testing, color matching and lighting reference. Adjust hue, saturation and brightness, enter a hex code, and sync a second display.">
+<meta name="theme-color" content="#5265E8">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Full Screen Color Picker and Ring Light Tool">
+<meta property="og:description" content="Show a solid color fullscreen, tune hue, saturation and brightness, copy a hex code, and match a second display.">
+<meta name="twitter:card" content="summary">
+<title>Full Screen Color Picker | Ring Light &amp; Display Tool</title>
+<style>
+  :root{color-scheme:dark;--color:#5265E8;--hue:#3020FF;--rainbow:#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00;font:14px system-ui,sans-serif}
+  *{box-sizing:border-box} [hidden]{display:none!important}
+  body{margin:0;background:var(--color);color:#f5f5f6}
+  button,input{font:inherit} button{cursor:pointer;color:inherit}
+  button:focus-visible,input:focus-visible{outline:2px solid white;outline-offset:3px}
+  #canvas{position:fixed;inset:0;width:100%;border:0;background:transparent;outline-offset:-4px}
+  #tools{position:fixed;top:12px;right:12px;display:grid;gap:8px;justify-items:end;z-index:1}
+  .buttons{display:flex;gap:4px}
+  .icon,.hex,.action{border:1px solid #ffffff30;background:#343437;border-radius:7px;box-shadow:0 2px 6px #0002}
+  .icon{width:30px;height:30px;display:grid;place-items:center;padding:0}
+  .icon:hover,.action:hover{background:#49494e}
+  .icon svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .hex{color:#fff;padding:6px 8px;width:98px;text-align:center;font:13px ui-monospace,Consolas,monospace;text-transform:uppercase}
+  .hex[aria-invalid=true]{border-color:#ff9696}
+  #hex-dock{position:relative;display:flex;align-items:center;gap:4px}
+  #history{position:absolute;top:100%;right:0;width:156px;max-height:clamp(45px,calc(79dvh - 111px),320px);overflow-y:auto;padding:4px 2px 2px;display:none}
+  #hex-dock:hover #history,#hex-dock:focus-within #history{display:grid;gap:4px}
+  .history-row{display:grid;grid-template-columns:minmax(0,1fr) 23px 23px;align-items:center;gap:2px;background:#343437;border:1px solid #ffffff30;border-radius:7px;padding:2px}
+  .history-row button{min-width:0;color:inherit;background:transparent;border:0;border-radius:4px;padding:0}
+  .history-row button:hover{background-color:#ffffff20}
+  .history-color{display:flex;align-items:center;gap:5px;text-align:left;font:12px ui-monospace,Consolas,monospace}
+  .swatch{width:22px;height:22px;border-radius:4px;border:1px solid #ffffff60;flex:none}
+  .history-icon{width:23px;height:24px;font-size:15px;line-height:1}
+  .history-icon[aria-pressed=true]{color:#ffd172}
+  .remove{position:relative;overflow:hidden;touch-action:none;user-select:none}
+  .remove::after{content:"";position:absolute;bottom:0;left:0;width:0;height:3px;background:#ff9999}
+  .remove.holding::after{width:100%;transition:width var(--hold-time) linear}
+  #clear-history.holding::before{content:"";position:absolute;bottom:0;left:28%;width:1px;height:3px;background:white;z-index:1}
+  @media(max-height:285px){.rail{height:55px}}
+  .rails{display:flex;gap:7px;background:#343437;border:1px solid #ffffff30;border-radius:8px;padding:8px 5px;box-shadow:0 2px 6px #0002}
+  .range{appearance:none;display:block;margin:0;min-width:0;cursor:pointer;border:0;background:none;--thumb:#fff}
+  .range::-webkit-slider-runnable-track{height:7px;border-radius:8px;background:var(--track)}
+  .range::-moz-range-track{height:7px;border-radius:8px;background:var(--track)}
+  .range::-webkit-slider-thumb{appearance:none;width:13px;height:13px;margin-top:-3px;border:2px solid #fff;border-radius:50%;background:var(--thumb);box-shadow:0 0 2px 1px #0009}
+  .range::-moz-range-thumb{width:9px;height:9px;border:2px solid #fff;border-radius:50%;background:var(--thumb);box-shadow:0 0 2px 1px #0009}
+  .rail{writing-mode:vertical-lr;direction:rtl;width:17px;height:clamp(70px,21vh,164px)}
+  .rail::-webkit-slider-runnable-track{width:6px;height:100%;margin:auto}
+  .rail::-moz-range-track{width:6px;height:100%}
+  .rail::-webkit-slider-thumb{margin:0 0 0 -3.5px}
+  [data-channel=h]{--track:linear-gradient(to right,var(--rainbow));--thumb:var(--hue)}
+  [data-channel=s]{--track:linear-gradient(to right,var(--neutral),var(--saturated));--thumb:var(--color)}
+  [data-channel=v]{--track:linear-gradient(to right,#000,var(--bright));--thumb:var(--color)}
+  .rail[data-channel=h]{--track:linear-gradient(to top,var(--rainbow))}
+  .rail[data-channel=s]{--track:linear-gradient(to top,var(--neutral),var(--saturated))}
+  .rail[data-channel=v]{--track:linear-gradient(to top,#000,var(--bright))}
+  #picker{position:fixed;top:12px;left:12px;width:min(292px,calc(100% - 184px));max-height:calc(100dvh - 24px);overflow:auto;background:#222225;border:1px solid #ffffff30;border-radius:13px;padding:14px;box-shadow:0 10px 32px #0005}
+  header,.row,.footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  h1{font-size:15px;margin:0;font-weight:650}
+  .plane{height:clamp(48px,20vh,126px);background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,transparent),var(--hue);position:relative;margin:12px 0;border-radius:6px;touch-action:none;cursor:crosshair}
+  #point{position:absolute;width:13px;height:13px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 2px 1px #0009;transform:translate(-50%,-50%);pointer-events:none}
+  .row{display:grid;grid-template-columns:72px minmax(15px,1fr) 4ch;gap:6px;margin:11px 0}
+  output{text-align:right;font-variant-numeric:tabular-nums;color:#c8c8cb;font-size:12px}
+  .footer{margin-top:13px;flex-wrap:wrap}
+  .action{padding:6px 9px;font-size:13px}
+  #note{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;background:#222225;color:#fff;padding:9px 12px;border-radius:7px;pointer-events:none}
+  @media(max-width:430px){#picker{top:57px;left:12px;width:calc(100% - 94px);max-height:calc(100dvh - 69px)}.row{grid-template-columns:65px minmax(15px,1fr) 4ch}}
+</style>
+<button id="canvas" aria-label="Open color picker"></button>
+<aside id="tools" aria-label="Display controls">
+  <div class="buttons">
+    <button class="icon" id="min" title="Minimize or leave fullscreen" aria-label="Minimize or leave fullscreen"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 12h10"/></svg></button>
+    <button class="icon" id="full" title="Fullscreen (F)" aria-label="Fullscreen"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 3H3v4m8-4h4v4m0 4v4h-4m-4 0H3v-4"/></svg></button>
+    <button class="icon" id="toggle" title="Color picker" aria-label="Color picker" aria-controls="picker" aria-expanded="false"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.5C7 5.3 4.7 7.6 4.7 10.4a4.3 4.3 0 0 0 8.6 0c0-2.8-2.3-5.1-4.3-7.9Z"/></svg></button>
+  </div>
+  <div class="rails">
+    <input class="range rail" type="range" data-channel="h" min="0" max="360" aria-label="Hue" aria-orientation="vertical" title="Hue">
+    <input class="range rail" type="range" data-channel="s" min="0" max="100" aria-label="Saturation" aria-orientation="vertical" title="Saturation">
+    <input class="range rail" type="range" data-channel="v" min="0" max="100" aria-label="Brightness" aria-orientation="vertical" title="Brightness">
+  </div>
+  <div id="hex-dock">
+    <input class="hex" aria-label="Hex color" spellcheck="false" maxlength="7" autocomplete="off">
+    <button class="icon history-icon" id="current-favorite" aria-label="Favorite current color" aria-pressed="false" title="Favorite current color">☆</button>
+    <button class="icon history-icon remove" id="clear-history" aria-label="Hold 0.7 seconds to clear recent colors, or 2.5 seconds to clear recent colors and favorites" title="Hold 0.7s to clear recent colors · Hold 2.5s to clear favorites too">×</button>
+    <div id="history" role="group" aria-label="Recent hex colors" hidden></div>
+  </div>
+</aside>
+<details id="about">
+  <summary>About this color screen</summary>
+  <div><h1>Fullscreen Color Picker and Ring Light Tool</h1><p>Display a clean, solid color across your screen for ring light setup, lighting reference, monitor checks, photo and video work, or color matching. Adjust hue, saturation, and brightness with the right-side sliders, or enter an exact HEX color code. Save favorite colors and sync a second display for a matching reference.</p><p>Use the fullscreen button or press F. Click anywhere on the color to open the picker at your cursor.</p></div>
+</details>
+<section id="picker" aria-labelledby="picker-title" hidden>
+  <header><h1 id="picker-title">Color picker</h1><button class="icon" id="close" aria-label="Close color picker">×</button></header>
+  <div class="plane" id="plane" aria-hidden="true"><span id="point"></span></div>
+  <label class="row">Hue <input class="range" type="range" data-channel="h" min="0" max="360"><output id="h-value"></output></label>
+  <label class="row">Saturation <input class="range" type="range" data-channel="s" min="0" max="100"><output id="s-value"></output></label>
+  <label class="row">Brightness <input class="range" type="range" data-channel="v" min="0" max="100"><output id="v-value"></output></label>
+  <div class="footer"><input class="hex" aria-label="Picker hex color" spellcheck="false" maxlength="7" autocomplete="off"><button class="action" id="second">Second display</button></div>
+</section>
+<div id="note" role="status" hidden></div>
+<script>
+  const byId = id => document.getElementById(id);
+  const root = document.documentElement;
+  const picker = byId('picker');
+  const ranges = [...document.querySelectorAll('[data-channel]')];
+  const hexFields = [...document.querySelectorAll('.hex')];
+  const params = new URLSearchParams(location.search);
+  const mirror = params.has('mirror');
+  let color = { h: 232, s: 65, v: 91 };
+  let secondWindow;
+  let noticeTimer;
+  let recent = [];
+  let favorites = [];
+  let previousHex;
+  let historyTimer;
+
+  function toHex({h,s,v}) {
+    const value = v / 100;
+    return '#' + [5,3,1].map(offset => {
+      const sector = (offset + h / 60) % 6;
+      const channel = value * (1 - s / 100 * Math.max(0, Math.min(sector, 4 - sector, 1)));
+      return Math.round(255 * channel).toString(16).padStart(2,'0');
+    }).join('').toUpperCase();
+  }
+
+  function fromHex(input) {
+    let digits = input.trim().replace(/^#/,'');
+    if (/^[0-9a-f]{3}$/i.test(digits)) digits = [...digits].map(digit => digit.repeat(2)).join('');
+    if (!/^[0-9a-f]{6}$/i.test(digits)) return null;
+    const [r,g,b] = digits.match(/../g).map(channel => parseInt(channel,16) / 255);
+    const max = Math.max(r,g,b);
+    const delta = max - Math.min(r,g,b);
+    const sector = delta && (max === r ? (g-b)/delta : max === g ? 2+(b-r)/delta : 4+(r-g)/delta);
+    return { h: delta ? (60 * sector + 360) % 360 : color.h, s: max ? 100*delta/max : color.s, v: 100*max };
+  }
+
+  function render(activeHex) {
+    const hex = toHex(color);
+    for (const [name,value] of Object.entries({color:hex,hue:toHex({...color,s:100,v:100}),bright:toHex({...color,v:100}),neutral:toHex({...color,s:0}),saturated:toHex({...color,s:100})})) {
+      root.style.setProperty('--'+name,value);
+    }
+    for (const input of ranges) input.value = color[input.dataset.channel];
+    for (const channel of ['h','s','v']) byId(channel+'-value').value = Math.round(color[channel]) + (channel === 'h' ? '°' : '%');
+    for (const field of hexFields) {
+      if (field !== activeHex) field.value = hex;
+      field.removeAttribute('aria-invalid');
+    }
+    byId('point').style.left = color.s+'%';
+    byId('point').style.top = (100-color.v)+'%';
+    setStar(byId('current-favorite'),hex,favorites.includes(hex));
+  }
+
+  function update(next, activeHex, transmit = true) {
+    color = next;
+    render(activeHex);
+    try { localStorage.setItem('color-screen-hsv',JSON.stringify(color)); } catch {}
+    if (transmit) {
+      clearTimeout(historyTimer);
+      historyTimer = setTimeout(saveHistory,350);
+      (mirror ? window.opener : secondWindow)?.postMessage({type:'color-screen',color},location.origin === 'null' ? '*' : location.origin);
+    }
+  }
+
+  function setStar(button,hex,favorite) {
+    button.textContent = favorite ? '★' : '☆';
+    button.setAttribute('aria-pressed',favorite);
+    const label = `${favorite ? 'Unfavorite' : 'Favorite'} ${hex}`;
+    button.setAttribute('aria-label',label);
+    button.title = label;
+  }
+
+  function storeHistory(favoritesChanged = false) {
+    try {
+      localStorage.setItem('color-screen-history',JSON.stringify(recent));
+      if (favoritesChanged) localStorage.setItem('color-screen-favorites',JSON.stringify(favorites));
+    } catch {}
+    renderHistory();
+  }
+
+  function toggleFavorite(hex) {
+    saveHistory();
+    if (favorites.includes(hex)) {
+      favorites = favorites.filter(saved => saved !== hex);
+      if (hex !== toHex(color)) recent = [hex,...recent].slice(0,4);
+    } else {
+      favorites = [hex,...favorites];
+      recent = recent.filter(saved => saved !== hex);
+    }
+    storeHistory(true);
+  }
+
+  function bindHold(button,duration,onComplete,onRelease) {
+    let timer;
+    let started;
+    button.style.setProperty('--hold-time',duration+'ms');
+    function cancel() {
+      clearTimeout(timer);
+      timer = undefined;
+      button.classList.remove('holding');
+    }
+    function finish(action) {
+      cancel();
+      if (button.isConnected) action();
+    }
+    function release() {
+      if (timer === undefined) return;
+      if (onRelease) finish(() => onRelease(performance.now() - started));
+      else cancel();
+    }
+    function start() {
+      if (timer !== undefined) return;
+      started = performance.now();
+      button.classList.add('holding');
+      timer = setTimeout(() => finish(onComplete),duration);
+    }
+    button.addEventListener('pointerdown',event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      start();
+    });
+    button.addEventListener('pointermove',event => {
+      const box = button.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) cancel();
+    });
+    for (const type of ['pointercancel','lostpointercapture','blur']) button.addEventListener(type,cancel);
+    button.addEventListener('pointerup',release);
+    button.addEventListener('keyup',event => {
+      if (event.key === ' ' || event.key === 'Enter') release();
+    });
+    button.addEventListener('contextmenu',event => event.preventDefault());
+    button.addEventListener('keydown',event => {
+      if (event.key !== ' ' && event.key !== 'Enter') return;
+      event.preventDefault();
+      if (!event.repeat) start();
+    });
+  }
+
+  function clearHistory(includeFavorites) {
+    clearTimeout(historyTimer);
+    previousHex = toHex(color);
+    recent = [];
+    if (includeFavorites) favorites = [];
+    storeHistory(includeFavorites);
+    notice(includeFavorites ? 'Cleared recent colors and favorites.' : 'Cleared recent colors.');
+  }
+
+  function renderHistory() {
+    const list = byId('history');
+    const current = toHex(color);
+    setStar(byId('current-favorite'),current,favorites.includes(current));
+    list.replaceChildren(...[...favorites,...recent].map(hex => {
+      const favorite = favorites.includes(hex);
+      const row = document.createElement('div');
+      row.className = 'history-row';
+      const apply = document.createElement('button');
+      apply.className = 'history-color';
+      const swatch = document.createElement('span');
+      swatch.className = 'swatch';
+      swatch.style.background = hex;
+      apply.append(swatch,hex);
+      apply.onclick = () => {
+        saveHistory();
+        update(fromHex(hex));
+        byId('hex-dock').querySelector('input').focus();
+        saveHistory();
+      };
+      const star = document.createElement('button');
+      star.className = 'history-icon';
+      setStar(star,hex,favorite);
+      star.onclick = () => {
+        byId('current-favorite').focus();
+        toggleFavorite(hex);
+      };
+      for (const button of [apply,star]) button.addEventListener('pointerdown',event => event.preventDefault());
+      const remove = document.createElement('button');
+      remove.className = 'history-icon remove';
+      remove.textContent = '×';
+      const duration = favorite ? 1800 : 700;
+      remove.title = `Hold ${duration / 1000}s to delete ${hex}`;
+      remove.setAttribute('aria-label',remove.title);
+      bindHold(remove,duration,() => {
+        byId('current-favorite').focus();
+        favorites = favorites.filter(saved => saved !== hex);
+        recent = recent.filter(saved => saved !== hex);
+        if (previousHex === hex) previousHex = null;
+        storeHistory(favorite);
+        notice(`Deleted ${hex}.`);
+      });
+      row.append(apply,star,remove);
+      return row;
+    }));
+    list.hidden = !list.childElementCount;
+  }
+
+  function saveHistory() {
+    const current = toHex(color);
+    if (current === previousHex) return;
+    recent = [previousHex,...recent.filter(hex => hex !== previousHex)].filter(hex => hex && hex !== current && !favorites.includes(hex)).slice(0,4);
+    previousHex = current;
+    storeHistory();
+  }
+
+  function valid(next) {
+    return next && [['h',360],['s',100],['v',100]].every(([key,max]) => Number.isFinite(next[key]) && next[key] >= 0 && next[key] <= max);
+  }
+
+  addEventListener('message', event => {
+    if (event.source !== (mirror ? window.opener : secondWindow) || event.origin !== location.origin) return;
+    if (event.data?.type === 'color-screen' && valid(event.data.color)) update(event.data.color,undefined,false);
+    if (!mirror && event.data?.type === 'color-screen-ready') update(color);
+  });
+
+  try {
+    const saved = JSON.parse(localStorage.getItem('color-screen-hsv'));
+    if (valid(saved)) color = saved;
+  } catch {}
+  color = fromHex(params.get('color') ?? '') ?? color;
+  previousHex = toHex(color);
+  function readHistory(key) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (Array.isArray(saved)) return [...new Set(saved.filter(hex => typeof hex === 'string' && /^#[0-9A-F]{6}$/.test(hex)))];
+    } catch {}
+    return [];
+  }
+  function loadHistory() {
+    favorites = readHistory('color-screen-favorites');
+    recent = readHistory('color-screen-history').filter(hex => hex !== toHex(color) && !favorites.includes(hex)).slice(0,4);
+    renderHistory();
+  }
+  addEventListener('storage',event => {
+    if (event.key === 'color-screen-favorites' || event.key === 'color-screen-history') loadHistory();
+  });
+  loadHistory();
+  byId('current-favorite').onclick = () => toggleFavorite(toHex(color));
+  bindHold(byId('clear-history'),2500,() => clearHistory(true),elapsed => {
+    if (elapsed >= 700) clearHistory(false);
+  });
+  render();
+  if (mirror) window.opener?.postMessage({type:'color-screen-ready'},location.origin === 'null' ? '*' : location.origin);
+
+  for (const input of ranges) {
+    input.addEventListener('input',() => update({...color,[input.dataset.channel]:input.valueAsNumber}));
+    input.addEventListener('change',saveHistory);
+  }
+  for (const field of hexFields) {
+    field.addEventListener('focus',() => field.select());
+    field.addEventListener('input',() => {
+      if (/^#?[0-9a-f]{6}$/i.test(field.value)) update(fromHex(field.value),field);
+      else field.removeAttribute('aria-invalid');
+    });
+    field.addEventListener('keydown',event => {
+      if (event.key !== 'Enter') return;
+      const next = fromHex(field.value);
+      if (next) {update(next);saveHistory();}
+      else field.setAttribute('aria-invalid','true');
+    });
+    field.addEventListener('blur',() => {
+      saveHistory();
+      field.value = toHex(color);
+      field.removeAttribute('aria-invalid');
+    });
+  }
+
+  const plane = byId('plane');
+  function setPlane(event) {
+    const rect = plane.getBoundingClientRect();
+    const percent = fraction => Math.max(0,Math.min(100,100*fraction));
+    update({...color,s:percent((event.clientX-rect.left)/rect.width),v:percent((rect.bottom-event.clientY)/rect.height)});
+  }
+  plane.addEventListener('pointerdown',event => {
+    if (event.button !== 0) return;
+    plane.setPointerCapture(event.pointerId);
+    setPlane(event);
+  });
+  plane.addEventListener('pointermove',event => {
+    if (plane.hasPointerCapture(event.pointerId)) setPlane(event);
+  });
+  plane.addEventListener('pointerup',saveHistory);
+
+  function showPicker(open) {
+    picker.hidden = !open;
+    byId('toggle').setAttribute('aria-expanded',open);
+  }
+  function placePicker(x,y) {
+    const margin = 12;
+    const gap = 18;
+    const rect = picker.getBoundingClientRect();
+    const left = Math.max(margin,Math.min(x + gap,innerWidth - rect.width - margin));
+    const top = Math.max(margin,Math.min(y + gap,innerHeight - rect.height - margin));
+    picker.style.left = left+'px';
+    picker.style.top = top+'px';
+    picker.style.right = 'auto';
+  }
+  byId('canvas').onclick = event => {
+    placePicker(event.clientX,event.clientY);
+    showPicker(true);
+  };
+  byId('toggle').onclick = () => showPicker(picker.hidden);
+  byId('close').onclick = () => {showPicker(false);byId('toggle').focus();};
+
+  function notice(message) {
+    const note = byId('note');
+    clearTimeout(noticeTimer);
+    note.hidden = false;
+    note.textContent = message;
+    noticeTimer = setTimeout(() => {note.hidden = true;},5500);
+  }
+
+  async function fullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await root.requestFullscreen();
+    } catch {notice('Use F11 for browser fullscreen.');}
+  }
+  byId('full').onclick = fullscreen;
+  document.addEventListener('fullscreenchange',() => {
+    const active = Boolean(document.fullscreenElement);
+    byId('full').setAttribute('aria-pressed',active);
+    byId('full').setAttribute('aria-label',active ? 'Exit fullscreen' : 'Fullscreen');
+  });
+  byId('min').onclick = async () => {
+    const wasFullscreen = Boolean(document.fullscreenElement);
+    if (wasFullscreen) await document.exitFullscreen();
+    if (typeof window.minimize === 'function') {
+      try {await window.minimize();return;} catch {}
+    }
+    if (!wasFullscreen) notice('Use the browser window’s minimize button.');
+  };
+  addEventListener('keydown',event => {
+    if (event.key === 'Escape') showPicker(false);
+    if (event.key.toLowerCase() === 'f' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat && event.target.tagName !== 'INPUT') fullscreen();
+  });
+
+  byId('second').hidden = mirror;
+  byId('second').onclick = async () => {
+    if (secondWindow && !secondWindow.closed) {secondWindow.focus();return;}
+    const url = new URL(location.href);
+    url.search = new URLSearchParams({mirror:'1',color:toHex(color)});
+    secondWindow = window.open(url,'color-screen-second','popup,width=700,height=500');
+    if (!secondWindow) {notice('Allow pop-ups to open the second display.');return;}
+    showPicker(false);
+    notice('Move the second window to your other monitor and press F.');
+    try {
+      const details = await window.getScreenDetails();
+      const other = details.screens.find(screen => screen !== details.currentScreen);
+      if (other && !secondWindow.closed) {
+        secondWindow.moveTo(other.availLeft+24,other.availTop+24);
+        notice('Press F in the second window to make it fullscreen.');
+      }
+    } catch {}
+  };
+</script>
+</html>
+
